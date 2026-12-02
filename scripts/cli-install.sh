@@ -258,6 +258,13 @@ SCRIPT
 
 chmod +x "$INSTALL_DIR/ai"
 
+# ── 安装 ai-fix(Agent 模式:进入客户 AWS/Azure 看和修)────────
+echo "📦 安装 ai-fix (Agent 模式)..."
+AGENT_URL="https://raw.githubusercontent.com/simonleecs/my-ai-assistant/main/scripts/ai-agent.sh"
+curl -sL "$AGENT_URL" -o "$INSTALL_DIR/ai-fix" && chmod +x "$INSTALL_DIR/ai-fix" && [ -s "$INSTALL_DIR/ai-fix" ] \
+    && echo "✅ ai-fix 已安装" \
+    || { echo "⚠ ai-fix 下载失败(网络?)，可稍后手动: curl -sL $AGENT_URL -o ~/.local/bin/ai-fix && chmod +x ~/.local/bin/ai-fix"; rm -f "$INSTALL_DIR/ai-fix"; }
+
 # 添加到 PATH
 if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
     echo "export PATH=\"$INSTALL_DIR:\$PATH\"" >> "$HOME/.bashrc"
@@ -277,4 +284,6 @@ echo '  ai "问题"                           普通问答'
 echo '  cat file | ai -review "找漏洞"      双重审查'
 echo '  ai -backup snap.txt "当前进度"      打包上下文'
 echo '  ai -resume snap.txt "继续"          恢复上下文'
+echo '  ai-fix "audit 找闲置资源"          Agent 进入账号看和修'
+echo '  ai-fix --yes "删除未关联弹性IP"     跳过写确认(危险)'
 echo ""
