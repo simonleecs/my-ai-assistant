@@ -245,8 +245,7 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
         headers: {
           'x-api-key': API_KEY,
           'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-          'anthropic-dangerous-disable-cors-restrictions': 'true'
+          'content-type': 'application/json'
         },
         body: JSON.stringify({ model: MODEL, max_tokens: 8000, system: sys, messages })
       });
