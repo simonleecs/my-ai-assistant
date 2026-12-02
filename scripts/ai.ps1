@@ -1,258 +1,253 @@
 # ============================================================
-# Simon's AI Assistant - PowerShell CLI (Claude Sonnet 5.5)
+# Simon's AI Agent - PowerShell 本机版 (Claude Sonnet 5.5)
 #
-# 普通用法:
-#   .\ai.ps1 "帮我写 Terraform 部署 AKS"
+# 本机 Agent(能看和修这台电脑,像 Kiro 那样):
+#   .\ai.ps1 "why my laptop slow, help me fix"
+#   .\ai.ps1 "清理 C 盘垃圾文件,先给我看要删什么"
+#   .\ai.ps1 -yes "关闭无用的自启程序"        # -yes 跳过写确认(危险)
+#
+# 普通问答 / 文件分析:
 #   .\ai.ps1 -f error.log "分析这个错误"
-#   aws ec2 describe-instances | .\ai.ps1 "找出所有异常实例"
 #
-# 双重审查（Claude 做第二意见）:
-#   .\ai.ps1 -review "帮我审查这个 Terraform"
-#   cat main.tf | .\ai.ps1 -review "找安全漏洞"
+# 双重审查:   .\ai.ps1 -review "审查这段代码:[代码]"
+# 上下文快照: .\ai.ps1 -backup snap.txt "当前进度" / -resume snap.txt "继续"
 #
-# Token 备用（上下文打包发给 Claude 继续）:
-#   .\ai.ps1 -backup "summary.txt"   # 把对话历史导出
-#   .\ai.ps1 -resume "summary.txt" "继续帮我解决这个问题"
-#
-# 安装 API Key（只需一次）:
+# API Key(只需一次):
 #   [Environment]::SetEnvironmentVariable("CLAUDE_API_KEY","sk-ant-你的key","User")
 # ============================================================
 
 # ── 参数解析 ──────────────────────────────────────────────────
-$File     = ""
-$Review   = $false
-$Backup   = ""
-$Resume   = ""
-$QuestionParts = @()
-$i = 0
+$File = ""; $Review = $false; $Backup = ""; $Resume = ""; $Yes = $false
+$QuestionParts = @(); $i = 0
 while ($i -lt $args.Count) {
     switch ($args[$i]) {
-        "-f"       { $i++; $File   = $args[$i] }
-        "-File"    { $i++; $File   = $args[$i] }
-        "-review"  { $Review = $true }
-        "-backup"  { $i++; $Backup = $args[$i] }
-        "-resume"  { $i++; $Resume = $args[$i] }
-        default    { $QuestionParts += $args[$i] }
+        "-f"      { $i++; $File = $args[$i] }
+        "-File"   { $i++; $File = $args[$i] }
+        "-review" { $Review = $true }
+        "-backup" { $i++; $Backup = $args[$i] }
+        "-resume" { $i++; $Resume = $args[$i] }
+        "-yes"    { $Yes = $true }
+        default   { $QuestionParts += $args[$i] }
     }
     $i++
 }
 
 # ── API 设置 ──────────────────────────────────────────────────
-$API_KEY  = if ($env:CLAUDE_API_KEY) { $env:CLAUDE_API_KEY } else { "" }
-$API_URL  = "https://api.anthropic.com/v1/messages"
-$MODEL    = "claude-sonnet-5-5"
+$API_KEY = if ($env:CLAUDE_API_KEY) { $env:CLAUDE_API_KEY } else { "" }
+$API_URL = "https://api.anthropic.com/v1/messages"
+$MODEL   = "claude-sonnet-5-5"
+$MAX_TURNS = 20
+$MAX_OUTPUT = 6000
 
-$SystemPrompt = @"
-You are Simon's personal AI assistant and expert cloud architect specializing in AWS and Azure.
-Specialties: EC2/EKS/S3/Lambda/CloudFormation, AKS/VM/Blob/ARM/Bicep, Terraform, Python (boto3/azure-sdk), multi-account cross-region, root cause analysis, architecture diagrams.
-Rules: explain root cause first, give complete working code with comments, never truncate. Reply in user's language (Chinese or English).
-"@
-
-# ── 检查 API Key ──────────────────────────────────────────────
 if (-not $API_KEY) {
     Write-Host "`n❌ 未设置 Claude API Key！" -ForegroundColor Red
-    Write-Host "`n请运行（只需一次）：" -ForegroundColor Yellow
+    Write-Host "请运行（只需一次）：" -ForegroundColor Yellow
     Write-Host '  [Environment]::SetEnvironmentVariable("CLAUDE_API_KEY","sk-ant-你的key","User")' -ForegroundColor Cyan
-    Write-Host "`n申请 Key: https://console.anthropic.com/settings/keys`n" -ForegroundColor Green
     exit 1
 }
 
-# ── 调用 Claude API 函数 ──────────────────────────────────────
-function Invoke-Claude {
-    param([string]$Message, [string]$SystemOverride = "")
-    $sys  = if ($SystemOverride) { $SystemOverride } else { $SystemPrompt }
+$Today = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
+$AgentSystem = @"
+You are Simon's AI agent running directly on his Windows laptop (PowerShell 5.1). You can actually inspect and fix this machine through the run_ps tool.
+
+Today: $Today (UTC). OS: Windows 10/11, low-spec hardware (i3, 4GB RAM).
+
+Workflow:
+1. Investigate first with read-only commands (Get-Process, Get-CimInstance, Get-PSDrive, Get-Service, etc.).
+2. Diagnose the root cause before changing anything. Keep commands quick (avoid long Get-Counter sampling).
+3. For any state-changing command (Remove/Set/Stop/Restart/Clear/Start-Process/registry edits/service changes), first explain to the user what it does and why, then call the tool anyway - the runtime asks the user y/N before executing.
+4. Never touch files under user profile credentials, browser profiles, or anything marked secret.
+5. Finish with: root cause, what you changed, what to monitor next.
+Reply in the user's language (Chinese/English as they write).
+"@
+
+$Tools = @(
+    @{
+        name = "run_ps"
+        description = "Run a PowerShell command on this Windows laptop. Read-only commands run automatically; state-changing ones require user confirmation at runtime."
+        input_schema = @{
+            type = "object"
+            properties = @{ command = @{ type = "string"; description = "PowerShell command, e.g. Get-Process | Sort-Object WorkingSet -Descending | Select-Object -First 10 Name,WS" } }
+            required = @("command")
+        }
+    }
+)
+
+# ── 只读判断:cmdlet 前缀白名单 ───────────────────────────────
+# ── 只读判断:黑名单危险写操作，其余全放行 ──────────────────
+$WriteVerbs = @(
+    'remove','delete','stop','restart','start','set','new','add','clear',
+    'invoke-expression','iex','invoke-command','icm',
+    'rename','move','copy','export','import','out-file','tee-object',
+    'enable','disable','unregister','register','update','install','uninstall',
+    'reset','repair','restore','protect','grant','revoke','format-volume',
+    'send','write-eventlog','compress','expand'
+)
+
+function Test-ReadOnlyCmd([string]$cmd) {
+    # 分段:按管道 | 和分号 ;
+    $segments = $cmd -split '[|;]'
+    foreach ($seg in $segments) {
+        $s = $seg.Trim()
+        if (-not $s) { continue }
+        # 剥掉变量赋值: $var = ...
+        $s = $s -replace '^\$[A-Za-z_][A-Za-z0-9_]*\s*=\s*',''
+        # 剥掉括号开头的 (...)
+        $s = $s.TrimStart('(','[')
+        # 取第一个词
+        $t = ($s.Trim() -split '\s+')[0]
+        if (-not $t) { continue }
+        $tl = $t.ToLower().TrimEnd(';').TrimStart('@','$','(','[')
+        # 检查是否是危险写 verb
+        $verb = ($tl -split '-')[0]
+        if ($verb -in $WriteVerbs) { return $false }
+        # iex / rm / del 单独拦
+        if ($tl -in @('iex','rm','del','rd','md','mkdir','rmdir','cp','mv')) { return $false }
+    }
+    return $true
+}
+
+# ── 执行工具(带确认闸门)─────────────────────────────────────
+function Invoke-LocalCommand([string]$cmd) {
+    if ([string]::IsNullOrWhiteSpace($cmd)) { return "ERROR: empty command" }
+    $readonly = Test-ReadOnlyCmd $cmd
+    if ($readonly) {
+        Write-Host "  ▶ [只读] $cmd" -ForegroundColor Cyan
+    } else {
+        Write-Host "  ⚠ [写操作] $cmd" -ForegroundColor Yellow
+        if (-not $Yes) {
+            $ans = Read-Host "    执行这条命令吗? [y/N]"
+            if ($ans -notin @('y','Y','yes')) { return "SKIPPED by user (not executed)." }
+        } else { Write-Host "    (-yes 已跳过确认)" -ForegroundColor DarkYellow }
+    }
+    try {
+        $out = Invoke-Expression $cmd 2>&1 | Out-String
+        $out = $out.Trim()
+        if ($out.Length -gt $MAX_OUTPUT) { $out = $out.Substring(0, $MAX_OUTPUT) + "`n...(truncated)" }
+        if ($out) { return $out } else { return "(no output)" }
+    } catch { return "ERROR: $($_.Exception.Message)" }
+}
+
+# ── 调用 Claude(带对话历史)─────────────────────────────────
+function Invoke-ClaudeAgent($Messages) {
     $body = @{
         model      = $MODEL
-        max_tokens = 8000
-        system     = $sys
-        messages   = @(@{ role = "user"; content = $Message })
-    } | ConvertTo-Json -Depth 10
+        max_tokens = 4096
+        system     = $AgentSystem
+        tools      = $Tools
+        messages   = $Messages
+    } | ConvertTo-Json -Depth 20
+    $r = Invoke-RestMethod -Uri $API_URL -Method Post -TimeoutSec 300 `
+        -Headers @{ "x-api-key" = $API_KEY; "anthropic-version" = "2023-06-01"; "content-type" = "application/json" } `
+        -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+    return $r
+}
 
-    try {
-        $r = Invoke-RestMethod -Uri $API_URL -Method Post -TimeoutSec 120 `
-            -Headers @{ "x-api-key" = $API_KEY; "anthropic-version" = "2023-06-01"; "content-type" = "application/json" } `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
-        return @{
-            text   = ($r.content | Where-Object { $_.type -eq "text" } | ForEach-Object { $_.text }) -join "`n"
-            input  = $r.usage.input_tokens
-            output = $r.usage.output_tokens
-        }
-    } catch {
-        $err = $_.ErrorDetails.Message
-        throw "API 错误: $($_.Exception.Message) $err"
-    }
+function Invoke-ClaudePlain([string]$Message, [string]$SystemOverride = "") {
+    $sys = if ($SystemOverride) { $SystemOverride } else { "You are Simon's personal AI assistant and expert cloud architect (AWS/Azure). Reply in user's language, be concise." }
+    $body = @{ model = $MODEL; max_tokens = 4096; system = $sys; messages = @(@{ role = "user"; content = $Message }) } | ConvertTo-Json -Depth 10
+    $r = Invoke-RestMethod -Uri $API_URL -Method Post -TimeoutSec 120 `
+        -Headers @{ "x-api-key" = $API_KEY; "anthropic-version" = "2023-06-01"; "content-type" = "application/json" } `
+        -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+    return ($r.content | Where-Object { $_.type -eq "text" } | ForEach-Object { $_.text }) -join "`n"
 }
 
 # ── 读取管道 / 文件 ───────────────────────────────────────────
 $PipeInput = ""
 if ($MyInvocation.ExpectingInput) { $PipeInput = $input | Out-String }
-
 $FileContent = ""
 if ($File -and (Test-Path $File)) {
     $FileContent = Get-Content $File -Raw -Encoding UTF8
     Write-Host "📄 读取文件: $File ($([math]::Round((Get-Item $File).Length/1KB,1)) KB)" -ForegroundColor DarkGray
 }
 
-# ── 组合主消息 ────────────────────────────────────────────────
 $Message = ($QuestionParts -join " ").Trim()
 if ($PipeInput.Trim()) { $Message += "`n`n命令输出：`n``````$($PipeInput.Trim())``````" }
 if ($FileContent)      { $Message += "`n`n文件 [$(Split-Path $File -Leaf)]：`n``````$FileContent``````" }
 
+# ── 无输入:交互模式 ──────────────────────────────────────────
+if (-not $Message.Trim() -and -not $Review -and -not $Backup -and -not $Resume) {
+    Write-Host ""
+    Write-Host "Simon's AI Agent (Claude Sonnet 5.5)" -ForegroundColor Cyan
+    Write-Host ""
+    $Message = Read-Host "你的问题 / 任务"
+    if (-not $Message.Trim()) {
+        Write-Host ""
+        Write-Host "用法示例：" -ForegroundColor Yellow
+        Write-Host '  .\ai.ps1 "why my laptop slow, help me fix"'
+        Write-Host '  .\ai.ps1 -f error.log "分析这个错误"'
+        Write-Host '  .\ai.ps1 -review "审查代码" / -backup snap.txt / -resume snap.txt'
+        exit 0
+    }
+}
+
 # ════════════════════════════════════════════════════════════
-# 功能 1：-backup  把当前问题打包成上下文快照文件
+# -backup / -resume / -review(与之前相同)
 # ════════════════════════════════════════════════════════════
 if ($Backup) {
-    if (-not $Message.Trim()) {
-        Write-Host "`n❌ 请同时提供要备份的内容，例如：" -ForegroundColor Red
-        Write-Host "  .\ai.ps1 -backup snapshot.txt `"这里贴上你目前的问题和上下文`"`n" -ForegroundColor Yellow
-        exit 1
-    }
+    if (-not $Message.Trim()) { Write-Host "❌ 请同时提供内容: .\ai.ps1 -backup snapshot.txt `"上下文`"" -ForegroundColor Red; exit 1 }
     Write-Host "`n🤖 正在生成上下文摘要..." -ForegroundColor Blue
-    try {
-        $r = Invoke-Claude -Message $Message -SystemOverride @"
-Summarize the following conversation/task into a compact handover document so another AI can immediately continue the work. Include:
-1. GOAL: What is being built/solved
-2. PROGRESS: What has been done, key decisions made, file paths involved
-3. CURRENT STATE: Exact point where work stopped
-4. NEXT STEPS: Concrete remaining tasks
-5. KEY CONTEXT: Any credentials format, environment details, constraints
-Be concise but complete. Reply in the same language as the input.
-"@
-        $snapshot = @"
-# AI 上下文快照 — $(Get-Date -Format 'yyyy-MM-dd HH:mm')
-# 用法: .\ai.ps1 -resume "$Backup" "继续做剩下的任务"
-# ─────────────────────────────────────────────────────────
-
-$($r.text)
-
-# ─────────────────────────────────────────────────────────
-# 原始内容:
-$Message
-"@
-        [System.IO.File]::WriteAllText($Backup, $snapshot, [System.Text.Encoding]::UTF8)
-        Write-Host ""
-        Write-Host "✅ 上下文已保存到: $Backup" -ForegroundColor Green
-        Write-Host "   Tokens 使用: 输入 $($r.input) / 输出 $($r.output)" -ForegroundColor DarkGray
-        Write-Host ""
-        Write-Host "继续工作时运行：" -ForegroundColor Yellow
-        Write-Host "  .\ai.ps1 -resume `"$Backup`" `"继续做剩下的任务`"`n" -ForegroundColor Cyan
-    } catch { Write-Host "`n❌ $($_.Exception.Message)`n" -ForegroundColor Red }
+    $text = Invoke-ClaudePlain $Message "Summarize into a compact handover document: 1.GOAL 2.PROGRESS 3.CURRENT STATE 4.NEXT STEPS 5.KEY CONTEXT. Reply in input language."
+    $snapshot = "# AI 上下文快照 — $(Get-Date -Format 'yyyy-MM-dd HH:mm')`n# 用法: .\ai.ps1 -resume `"$Backup`" `"继续做剩下的任务`"`n$($text)`n# 原始内容:`n$Message"
+    [System.IO.File]::WriteAllText($Backup, $snapshot, [System.Text.Encoding]::UTF8)
+    Write-Host "✅ 已保存: $Backup" -ForegroundColor Green
     exit 0
 }
-
-# ════════════════════════════════════════════════════════════
-# 功能 2：-resume  从快照文件恢复上下文继续工作
-# ════════════════════════════════════════════════════════════
 if ($Resume) {
-    if (-not (Test-Path $Resume)) {
-        Write-Host "`n❌ 找不到快照文件: $Resume`n" -ForegroundColor Red; exit 1
-    }
+    if (-not (Test-Path $Resume)) { Write-Host "❌ 找不到: $Resume" -ForegroundColor Red; exit 1 }
     $snapshot = Get-Content $Resume -Raw -Encoding UTF8
-    $continueMsg = if ($Message.Trim()) { $Message } else { "Please continue from where the previous AI left off, following the next steps in the context." }
-    $fullMsg = "# CONTEXT HANDOVER`n$snapshot`n`n# CONTINUE REQUEST`n$continueMsg"
-
-    Write-Host "`n🔄 从快照恢复上下文，继续工作..." -ForegroundColor Cyan
-    Write-Host "─────────────────────────────────────────" -ForegroundColor DarkGray
-    try {
-        $r = Invoke-Claude -Message $fullMsg
-        Write-Host $r.text
-        Write-Host "─────────────────────────────────────────" -ForegroundColor DarkGray
-        Write-Host "📊 Tokens: 输入 $($r.input) / 输出 $($r.output)`n" -ForegroundColor DarkGray
-    } catch { Write-Host "`n❌ $($_.Exception.Message)`n" -ForegroundColor Red }
+    $msg = "# CONTEXT HANDOVER`n$snapshot`n`n# CONTINUE REQUEST`n$Message"
+    $text = Invoke-ClaudePlain $msg
+    Write-Host $text
     exit 0
 }
-
-# ── 显示用法（无输入时） ──────────────────────────────────────
-if (-not $Message.Trim()) {
-    Write-Host ""
-    Write-Host "Simon's AI Assistant (Claude Sonnet 5.5)" -ForegroundColor Cyan
-    Write-Host ""
-    Write-Host "普通用法：" -ForegroundColor Yellow
-    Write-Host "  .\ai.ps1 `"帮我写 Terraform 部署 AKS`""
-    Write-Host "  .\ai.ps1 -f error.log `"分析这个错误`""
-    Write-Host "  aws ec2 describe-instances | .\ai.ps1 `"找出所有异常实例`""
-    Write-Host ""
-    Write-Host "双重审查（Claude 做第二意见）：" -ForegroundColor Yellow
-    Write-Host "  .\ai.ps1 -review `"帮我审查这段代码：[贴代码]`""
-    Write-Host "  cat main.tf | .\ai.ps1 -review `"找安全漏洞`""
-    Write-Host ""
-    Write-Host "Token 备用（上下文打包 / 恢复）：" -ForegroundColor Yellow
-    Write-Host "  .\ai.ps1 -backup snapshot.txt `"[贴上当前进度和问题]`""
-    Write-Host "  .\ai.ps1 -resume snapshot.txt `"继续做剩下的任务`""
-    Write-Host ""
-    exit 0
-}
-
-# ════════════════════════════════════════════════════════════
-# 功能 3：-review  双重审查（同一问题问两次，给你看两份结果）
-# ════════════════════════════════════════════════════════════
 if ($Review) {
-    Write-Host ""
-    Write-Host "🔍 双重审查模式 — 用两次独立调用交叉检查" -ForegroundColor Cyan
-    Write-Host ""
-
-    # 第一轮
-    Write-Host "【第一轮】Claude 分析中..." -ForegroundColor Blue
-    try {
-        $r1 = Invoke-Claude -Message $Message
-        Write-Host ""
-        Write-Host "══════════ 第一轮结果 ══════════" -ForegroundColor Cyan
-        Write-Host $r1.text
-        Write-Host "════════════════════════════════" -ForegroundColor Cyan
-        Write-Host "📊 Tokens: 输入 $($r1.input) / 输出 $($r1.output)" -ForegroundColor DarkGray
-    } catch {
-        Write-Host "❌ 第一轮失败: $($_.Exception.Message)" -ForegroundColor Red; exit 1
-    }
-
-    # 询问是否继续第二轮
-    Write-Host ""
-    Write-Host "要进行第二轮审查吗？Claude 会用不同角度再检查一次。" -ForegroundColor Yellow
-    Write-Host "（找出第一轮可能遗漏的问题）" -ForegroundColor DarkGray
-    $confirm = Read-Host "继续第二轮？(y/n)"
-
-    if ($confirm -eq "y" -or $confirm -eq "Y" -or $confirm -eq "yes") {
-        Write-Host ""
-        Write-Host "【第二轮】换角度再审查..." -ForegroundColor Blue
-        $reviewMsg = @"
-You are a strict security and reliability auditor. A previous AI already reviewed the following request and gave an answer. Your job is to find anything it missed, any security risks, edge cases, or improvements. Be critical and thorough.
-
-ORIGINAL REQUEST:
-$Message
-
-PREVIOUS AI ANSWER:
-$($r1.text)
-
-Now give your independent review: What did the first answer miss? What could go wrong? What would you do differently?
-"@
-        try {
-            $r2 = Invoke-Claude -Message $reviewMsg -SystemOverride "You are a strict independent auditor reviewing another AI's work. Find gaps, security issues, edge cases, and improvements. Be direct and specific."
-            Write-Host ""
-            Write-Host "══════════ 第二轮审查 ══════════" -ForegroundColor Magenta
-            Write-Host $r2.text
-            Write-Host "════════════════════════════════" -ForegroundColor Magenta
-            Write-Host "📊 Tokens: 输入 $($r2.input) / 输出 $($r2.output)" -ForegroundColor DarkGray
-            Write-Host ""
-            Write-Host "✅ 双重审查完成。综合两轮结果再决定怎么做。" -ForegroundColor Green
-        } catch {
-            Write-Host "❌ 第二轮失败: $($_.Exception.Message)" -ForegroundColor Red
-        }
-    } else {
-        Write-Host "跳过第二轮。`n" -ForegroundColor DarkGray
+    Write-Host "`n🔍 双重审查模式`n" -ForegroundColor Cyan
+    $r1 = Invoke-ClaudePlain $Message
+    Write-Host "══════════ 第一轮结果 ══════════" -ForegroundColor Cyan
+    Write-Host $r1
+    Write-Host "════════════════════════════════" -ForegroundColor Cyan
+    $confirm = Read-Host "继续第二轮审查? (y/n)"
+    if ($confirm -in @('y','Y')) {
+        $r2 = Invoke-ClaudePlain "Previous AI answer to review critically - find what it missed (security, edge cases, bugs):`n`nREQUEST: $Message`n`nANSWER: $r1" "You are a strict independent auditor. Find gaps and risks. Be direct."
+        Write-Host "══════════ 第二轮审查 ══════════" -ForegroundColor Magenta
+        Write-Host $r2
+        Write-Host "════════════════════════════════" -ForegroundColor Magenta
     }
     exit 0
 }
 
 # ════════════════════════════════════════════════════════════
-# 普通模式：单次问答
+# Agent 模式:循环 = Claude → run_ps → 回传 → 直到完成
 # ════════════════════════════════════════════════════════════
-Write-Host "`n🤖 Claude 思考中..." -ForegroundColor Blue
-try {
-    $r = Invoke-Claude -Message $Message
-    Write-Host ""
-    Write-Host "─────────────────────────────────────────" -ForegroundColor DarkGray
-    Write-Host $r.text
-    Write-Host "─────────────────────────────────────────" -ForegroundColor DarkGray
-    Write-Host "📊 Tokens: 输入 $($r.input) / 输出 $($r.output)`n" -ForegroundColor DarkGray
-} catch {
-    Write-Host "`n❌ $($_.Exception.Message)`n" -ForegroundColor Red
+Write-Host "`n🤖 Agent 启动 — 目标: $Message" -ForegroundColor Blue
+if ($Yes) { Write-Host "⚠ -yes 模式:写操作不再询问" -ForegroundColor Red }
+Write-Host ("─" * 50) -ForegroundColor DarkGray
+
+$Messages = [System.Collections.ArrayList]::new()
+[void]$Messages.Add(@{ role = "user"; content = $Message })
+
+for ($turn = 1; $turn -le $MAX_TURNS; $turn++) {
+    try { $r = Invoke-ClaudeAgent $Messages } catch {
+        $err = $_.ErrorDetails.Message
+        Write-Host "❌ API 错误: $($_.Exception.Message) $err" -ForegroundColor Red; exit 1
+    }
+    $content = @($r.content)
+    foreach ($b in $content) {
+        if ($b.type -eq 'text' -and $b.text -and $b.text.Trim()) { Write-Host $b.text }
+    }
+    [void]$Messages.Add(@{ role = 'assistant'; content = $content })
+
+    $toolUses = @($content | Where-Object { $_.type -eq 'tool_use' })
+    if (-not $toolUses -or $toolUses.Count -eq 0) { break }
+
+    $results = [System.Collections.ArrayList]::new()
+    foreach ($tu in $toolUses) {
+        $out = Invoke-LocalCommand $tu.input.command
+        [void]$results.Add(@{ type = 'tool_result'; tool_use_id = $tu.id; content = $out })
+    }
+    [void]$Messages.Add(@{ role = 'user'; content = $results })
+    if ($turn -eq $MAX_TURNS) { Write-Host "⚠ 达到最大轮数" -ForegroundColor Yellow }
 }
+Write-Host ("─" * 50) -ForegroundColor DarkGray
+Write-Host "✅ 完成`n" -ForegroundColor Green
