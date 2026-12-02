@@ -7,10 +7,20 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0d1117; color: #e6edf3; height: 100vh; display: flex; flex-direction: column; }
-    header { background: #161b22; padding: 16px 24px; border-bottom: 1px solid #30363d; display: flex; align-items: center; gap: 12px; }
-    header h1 { font-size: 18px; font-weight: 600; }
-    header span { background: #238636; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
-    header .model-badge { background: #1f3a5c; color: #58a6ff; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    header { background: #161b22; padding: 12px 24px; border-bottom: 1px solid #30363d; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    header h1 { font-size: 17px; font-weight: 600; }
+    .badge { background: #238636; color: white; padding: 2px 8px; border-radius: 12px; font-size: 11px; }
+    .badge-blue { background: #1f3a5c; color: #58a6ff; }
+    header small { color: #8b949e; margin-left: auto; font-size: 11px; }
+    /* toolbar */
+    #toolbar { background: #161b22; border-bottom: 1px solid #21262d; padding: 6px 24px; display: none; gap: 8px; }
+    .tool-btn { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+    .tool-btn:hover { background: #30363d; border-color: #58a6ff; color: #58a6ff; }
+    .tool-btn.review { border-color: #8957e5; color: #d2a8ff; }
+    .tool-btn.review:hover { background: #2d1f4e; }
+    .tool-btn.backup { border-color: #d29922; color: #e3b341; }
+    .tool-btn.backup:hover { background: #2d2010; }
+    /* setup */
     #setup-screen { flex: 1; display: flex; align-items: center; justify-content: center; }
     #setup-box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 32px; max-width: 480px; width: 90%; }
     #setup-box h2 { margin-bottom: 8px; font-size: 20px; }
@@ -20,19 +30,25 @@
     #api-key-input:focus { border-color: #1f6feb; }
     #start-btn { width: 100%; background: #238636; color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 15px; font-weight: 600; }
     #start-btn:hover { background: #2ea043; }
+    /* chat */
     #chat-screen { flex: 1; display: none; flex-direction: column; overflow: hidden; }
-    #chat { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+    #chat { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
     .msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; line-height: 1.6; word-break: break-word; }
     .user { background: #1f6feb; align-self: flex-end; border-radius: 12px 12px 4px 12px; white-space: pre-wrap; }
     .ai   { background: #161b22; border: 1px solid #30363d; align-self: flex-start; border-radius: 12px 12px 12px 4px; }
+    .ai.review2 { border-color: #8957e5; background: #1a1535; }
     .ai code { background: #0d1117; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; }
     .ai pre  { background: #0d1117; padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
     .ai pre code { padding: 0; background: none; }
     .thinking { opacity: 0.6; font-style: italic; }
-    #bottom { background: #161b22; border-top: 1px solid #30363d; padding: 16px 24px; }
-    #file-info { font-size: 12px; color: #8b949e; margin-bottom: 8px; display: none; }
+    .msg-label { font-size: 11px; font-weight: 600; margin-bottom: 6px; }
+    .label-r1 { color: #58a6ff; }
+    .label-r2 { color: #d2a8ff; }
+    /* bottom */
+    #bottom { background: #161b22; border-top: 1px solid #30363d; padding: 12px 24px; }
+    #file-info { font-size: 12px; color: #8b949e; margin-bottom: 6px; display: none; }
     #input-row { display: flex; gap: 8px; }
-    #file-btn { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    #file-btn { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; }
     #file-btn:hover { background: #30363d; }
     #msg-input { flex: 1; background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 14px; border-radius: 8px; font-size: 14px; outline: none; resize: none; min-height: 44px; max-height: 120px; }
     #msg-input:focus { border-color: #1f6feb; }
@@ -43,16 +59,34 @@
     .model-tag { font-size: 11px; color: #8b949e; margin-top: 6px; }
     #key-status { font-size: 12px; color: #8b949e; margin-top: 8px; cursor: pointer; text-align: center; }
     #key-status:hover { color: #58a6ff; }
+    /* modal */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 100; }
+    .modal { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 24px; max-width: 500px; width: 90%; }
+    .modal h3 { margin-bottom: 12px; }
+    .modal p  { color: #8b949e; font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
+    .modal textarea { width: 100%; background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px; border-radius: 8px; font-size: 13px; resize: vertical; min-height: 80px; outline: none; margin-bottom: 12px; }
+    .modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+    .btn-cancel { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
+    .btn-ok     { background: #238636; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .btn-ok:hover { background: #2ea043; }
   </style>
 </head>
 <body>
   <header>
     <div>&#x1F916;</div>
     <h1>Simon's AI Assistant</h1>
-    <span>Cloud Expert</span>
-    <span class="model-badge">Claude Sonnet 5.5</span>
-    <small style="color:#8b949e; margin-left:auto; font-size:12px">AWS &middot; Azure &middot; Terraform &middot; Python</small>
+    <span class="badge">Cloud Expert</span>
+    <span class="badge badge-blue">Claude Sonnet 5.5</span>
+    <small>AWS &middot; Azure &middot; Terraform &middot; Python</small>
   </header>
+
+  <!-- Toolbar (shown after login) -->
+  <div id="toolbar">
+    <button class="tool-btn review" id="review-btn" title="用两次独立调用交叉审查，找出漏洞">🔍 双重审查</button>
+    <button class="tool-btn backup" id="backup-btn" title="把当前对话打包，方便在其他 AI 继续">📦 打包上下文</button>
+    <button class="tool-btn" id="resume-btn" title="贴入上下文快照，继续之前的工作">🔄 恢复上下文</button>
+    <button class="tool-btn" id="clear-btn">🗑 清空对话</button>
+  </div>
 
   <!-- Setup Screen -->
   <div id="setup-screen">
@@ -76,6 +110,10 @@
         &bull; Terraform &amp; Python code writing<br>
         &bull; Architecture design &amp; diagrams<br>
         &bull; Upload CSV, Excel, TXT, log, code files for analysis<br><br>
+        <strong>New features in toolbar above:</strong><br>
+        &bull; <span style="color:#d2a8ff">🔍 双重审查</span> — Ask Claude twice from different angles to cross-check<br>
+        &bull; <span style="color:#e3b341">📦 打包上下文</span> — Pack current conversation to continue in another AI<br>
+        &bull; 🔄 恢复上下文 — Paste a context snapshot to resume work<br><br>
         How can I help you today?
         <div class="model-tag">Claude Sonnet 5.5 by Anthropic</div>
       </div>
@@ -101,6 +139,10 @@ When given file contents (CSV, Excel, logs, code), analyze them thoroughly.
 Always give complete working code with comments. When analyzing errors, explain root cause first then provide the fix.
 Format code blocks with proper markdown. Reply in the same language the user uses (Chinese or English).`;
 
+    const SYSTEM_REVIEWER = `You are a strict security and reliability auditor reviewing another AI's work.
+Find anything it missed: security risks, edge cases, bugs, improvements, missing error handling.
+Be direct, specific, and critical. Reply in the same language as the input.`;
+
     let API_KEY = '';
     let history = [];
     let fileContent = '';
@@ -108,6 +150,7 @@ Format code blocks with proper markdown. Reply in the same language the user use
 
     const setupScreen = document.getElementById('setup-screen');
     const chatScreen  = document.getElementById('chat-screen');
+    const toolbar     = document.getElementById('toolbar');
     const apiKeyInput = document.getElementById('api-key-input');
     const startBtn    = document.getElementById('start-btn');
     const chat        = document.getElementById('chat');
@@ -123,32 +166,29 @@ Format code blocks with proper markdown. Reply in the same language the user use
 
     startBtn.onclick = () => {
       const key = apiKeyInput.value.trim();
-      if (!key.startsWith('sk-ant-')) {
-        alert('Please enter a valid Claude API key (starts with sk-ant-)');
-        return;
-      }
+      if (!key.startsWith('sk-ant-')) { alert('Please enter a valid Claude API key (starts with sk-ant-)'); return; }
       API_KEY = key;
       localStorage.setItem('claude_api_key', key);
       showChat();
     };
-
-    apiKeyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startBtn.click(); });
+    apiKeyInput.addEventListener('keydown', e => { if (e.key === 'Enter') startBtn.click(); });
 
     function showChat() {
       setupScreen.style.display = 'none';
       chatScreen.style.display = 'flex';
+      toolbar.style.display = 'flex';
       keyStatus.textContent = 'Claude API Key saved. Click to change.';
       keyStatus.onclick = () => { localStorage.removeItem('claude_api_key'); location.reload(); };
       input.focus();
     }
 
     fileBtn.onclick = () => fileInp.click();
-    fileInp.onchange = (e) => {
+    fileInp.onchange = e => {
       const file = e.target.files[0];
       if (!file) return;
       fileName = file.name;
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = ev => {
         fileContent = ev.target.result;
         fileInfo.style.display = 'block';
         fileInfo.textContent = 'Attached: ' + fileName + ' (' + Math.round(file.size/1024) + ' KB)';
@@ -160,23 +200,35 @@ Format code blocks with proper markdown. Reply in the same language the user use
       input.style.height = 'auto';
       input.style.height = Math.min(input.scrollHeight, 120) + 'px';
     });
-    input.addEventListener('keydown', (e) => {
+    input.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
     });
     sendBtn.onclick = sendMessage;
 
-    function appendMsg(role, text) {
+    // ── 渲染 AI 消息 ──────────────────────────────────────────
+    function renderMarkdown(text) {
+      return text
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/^#{1,3} (.+)$/gm, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+    }
+
+    function appendMsg(role, text, extraClass = '', label = '') {
       const div = document.createElement('div');
-      div.className = 'msg ' + role;
+      div.className = 'msg ' + role + (extraClass ? ' ' + extraClass : '');
+      if (label) {
+        const lbl = document.createElement('div');
+        lbl.className = 'msg-label ' + (extraClass.includes('review2') ? 'label-r2' : 'label-r1');
+        lbl.textContent = label;
+        div.appendChild(lbl);
+      }
       if (role === 'ai') {
-        let html = text
-          .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-          .replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
-          .replace(/`([^`]+)`/g, '<code>$1</code>')
-          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-          .replace(/^#{1,3} (.+)$/gm, '<strong>$1</strong>')
-          .replace(/\n/g, '<br>');
-        div.innerHTML = html;
+        const content = document.createElement('div');
+        content.innerHTML = renderMarkdown(text);
+        div.appendChild(content);
       } else {
         div.textContent = text;
       }
@@ -185,6 +237,28 @@ Format code blocks with proper markdown. Reply in the same language the user use
       return div;
     }
 
+    // ── 调用 Claude API ───────────────────────────────────────
+    async function callClaude(messages, systemOverride = '') {
+      const sys = systemOverride || SYSTEM;
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'x-api-key': API_KEY,
+          'anthropic-version': '2023-06-01',
+          'content-type': 'application/json',
+          'anthropic-dangerous-disable-cors-restrictions': 'true'
+        },
+        body: JSON.stringify({ model: MODEL, max_tokens: 8000, system: sys, messages })
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      return {
+        text: (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n'),
+        usage: data.usage
+      };
+    }
+
+    // ── 普通发送 ──────────────────────────────────────────────
     async function sendMessage() {
       const text = input.value.trim();
       if (!text && !fileContent) return;
@@ -192,15 +266,12 @@ Format code blocks with proper markdown. Reply in the same language the user use
       let userMsg = text;
       if (fileContent) {
         userMsg += '\n\nAttached file [' + fileName + ']:\n```\n' + fileContent.substring(0, 50000) + '\n```';
-        fileContent = '';
-        fileName = '';
-        fileInfo.style.display = 'none';
-        fileInp.value = '';
+        fileContent = ''; fileName = '';
+        fileInfo.style.display = 'none'; fileInp.value = '';
       }
 
-      appendMsg('user', text || '[Uploaded: ' + fileName + ']');
-      input.value = '';
-      input.style.height = 'auto';
+      appendMsg('user', text || '[File: ' + fileName + ']');
+      input.value = ''; input.style.height = 'auto';
       sendBtn.disabled = true;
       history.push({ role: 'user', content: userMsg });
 
@@ -208,37 +279,212 @@ Format code blocks with proper markdown. Reply in the same language the user use
       thinkDiv.classList.add('thinking');
 
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: {
-            'x-api-key':         API_KEY,
-            'anthropic-version': '2023-06-01',
-            'content-type':      'application/json',
-            'anthropic-dangerous-disable-cors-restrictions': 'true'
-          },
-          body: JSON.stringify({
-            model:      MODEL,
-            max_tokens: 8000,
-            system:     SYSTEM,
-            messages:   history
-          })
-        });
-        const data = await res.json();
-        if (data.error) throw new Error(data.error.message);
-        const reply = data.content[0].text;
-        history.push({ role: 'assistant', content: reply });
+        const r = await callClaude(history);
+        history.push({ role: 'assistant', content: r.text });
         thinkDiv.remove();
-        const aiDiv = appendMsg('ai', reply);
+        const aiDiv = appendMsg('ai', r.text);
         const tag = document.createElement('div');
         tag.className = 'model-tag';
-        tag.textContent = 'Claude Sonnet 5.5 · tokens: ' + (data.usage.input_tokens + data.usage.output_tokens);
+        tag.textContent = 'Claude Sonnet 5.5 · tokens: ' + (r.usage.input_tokens + r.usage.output_tokens);
         aiDiv.appendChild(tag);
       } catch(err) {
         thinkDiv.remove();
-        appendMsg('ai', 'Error: ' + err.message);
+        appendMsg('ai', '❌ Error: ' + err.message);
       }
-      sendBtn.disabled = false;
-      input.focus();
+      sendBtn.disabled = false; input.focus();
+    }
+
+    // ════════════════════════════════════════════════════════
+    // 功能 1：双重审查按钮
+    // ════════════════════════════════════════════════════════
+    document.getElementById('review-btn').onclick = () => {
+      showModal({
+        title: '🔍 双重审查',
+        desc:  'Claude 会用两次独立调用从不同角度审查你的内容。第一轮完成后会问你要不要进行第二轮。',
+        placeholder: '贴上要审查的代码、配置、或描述你的问题...',
+        okText: '开始第一轮',
+        onOk: async (text) => {
+          if (!text.trim()) return;
+          appendMsg('user', '[🔍 双重审查] ' + text.substring(0, 100) + (text.length > 100 ? '...' : ''));
+
+          // 第一轮
+          const t1 = appendMsg('ai', '🔍 第一轮审查中...', '', '【第一轮】Claude 分析');
+          t1.querySelector('div:last-child').classList.add('thinking');
+          try {
+            const r1 = await callClaude([{ role: 'user', content: text }]);
+            t1.remove();
+            const d1 = appendMsg('ai', r1.text, '', '【第一轮】Claude 分析');
+            const tag1 = document.createElement('div');
+            tag1.className = 'model-tag label-r1';
+            tag1.textContent = 'tokens: ' + (r1.usage.input_tokens + r1.usage.output_tokens);
+            d1.appendChild(tag1);
+
+            // 询问第二轮
+            const askDiv = document.createElement('div');
+            askDiv.className = 'msg ai';
+            askDiv.style.borderColor = '#8957e5';
+            askDiv.innerHTML = `<div style="margin-bottom:10px">要进行第二轮审查吗？Claude 会换角度，专门找第一轮遗漏的问题。</div>
+              <button onclick="startReview2(this,'${encodeURIComponent(text)}','${encodeURIComponent(r1.text)}')" 
+                style="background:#8957e5;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;margin-right:8px">✅ 进行第二轮</button>
+              <button onclick="this.parentElement.parentElement.remove()" 
+                style="background:#21262d;color:#e6edf3;border:1px solid #30363d;padding:8px 16px;border-radius:6px;cursor:pointer">跳过</button>`;
+            chat.appendChild(askDiv);
+            chat.scrollTop = chat.scrollHeight;
+          } catch(err) {
+            t1.remove();
+            appendMsg('ai', '❌ 第一轮失败: ' + err.message);
+          }
+        }
+      });
+    };
+
+    async function startReview2(btn, encodedMsg, encodedR1) {
+      btn.parentElement.parentElement.remove();
+      const origMsg  = decodeURIComponent(encodedMsg);
+      const prevReply = decodeURIComponent(encodedR1);
+      const reviewMsg = `You are a strict security and reliability auditor. A previous AI already reviewed the following request. Find anything it missed.
+
+ORIGINAL REQUEST:
+${origMsg}
+
+PREVIOUS AI ANSWER:
+${prevReply}
+
+Give your independent review: What did the first answer miss? What could go wrong? What would you improve?`;
+
+      const t2 = appendMsg('ai', '🔍 第二轮审查中...', 'review2', '【第二轮】独立审查');
+      t2.querySelector('div:last-child').classList.add('thinking');
+      try {
+        const r2 = await callClaude([{ role: 'user', content: reviewMsg }], SYSTEM_REVIEWER);
+        t2.remove();
+        const d2 = appendMsg('ai', r2.text, 'review2', '【第二轮】独立审查（找第一轮遗漏）');
+        const tag2 = document.createElement('div');
+        tag2.className = 'model-tag label-r2';
+        tag2.textContent = 'tokens: ' + (r2.usage.input_tokens + r2.usage.output_tokens);
+        d2.appendChild(tag2);
+
+        const done = document.createElement('div');
+        done.className = 'msg ai';
+        done.innerHTML = '<span style="color:#3fb950">✅ 双重审查完成。综合两轮结果再决定怎么做。</span>';
+        chat.appendChild(done);
+        chat.scrollTop = chat.scrollHeight;
+      } catch(err) {
+        t2.remove();
+        appendMsg('ai', '❌ 第二轮失败: ' + err.message, 'review2');
+      }
+    }
+
+    // ════════════════════════════════════════════════════════
+    // 功能 2：打包上下文
+    // ════════════════════════════════════════════════════════
+    document.getElementById('backup-btn').onclick = async () => {
+      if (history.length < 2) {
+        alert('对话太少，没有内容可以打包。先聊一会儿再用这个功能。'); return;
+      }
+      const thinkDiv = appendMsg('ai', '📦 生成上下文摘要...', '', '');
+      thinkDiv.classList.add('thinking');
+
+      const historyText = history.map(m => `[${m.role.toUpperCase()}]: ${m.content}`).join('\n\n');
+      const backupMsg = `Summarize the following conversation into a compact handover document so another AI can immediately continue. Include:
+1. GOAL: What is being built/solved
+2. PROGRESS: What has been done, key decisions, file paths
+3. CURRENT STATE: Exact point where work stopped
+4. NEXT STEPS: Concrete remaining tasks
+5. KEY CONTEXT: Environment details, constraints, credentials format
+
+CONVERSATION:
+${historyText}`;
+
+      try {
+        const r = await callClaude([{ role: 'user', content: backupMsg }],
+          'Summarize a conversation into a handover document. Be concise but complete. Reply in the conversation language.');
+        thinkDiv.remove();
+
+        const snapshot = `# AI 上下文快照 — ${new Date().toLocaleString()}
+# 用法: 在网站点"🔄 恢复上下文"贴入此内容，或在 CLI 用 ai -resume snapshot.txt
+# ─────────────────────────────────────────────────────────
+
+${r.text}`;
+
+        // 显示快照供复制，并提供下载
+        const blob = new Blob([snapshot], { type: 'text/plain' });
+        const url  = URL.createObjectURL(blob);
+        const d = document.createElement('div');
+        d.className = 'msg ai';
+        d.style.borderColor = '#d29922';
+        d.innerHTML = `<div class="msg-label" style="color:#e3b341">📦 上下文快照已生成</div>
+          <a href="${url}" download="ai-snapshot-${Date.now()}.txt" 
+            style="display:inline-block;background:#d29922;color:#0d1117;padding:8px 16px;border-radius:6px;text-decoration:none;font-weight:600;margin-bottom:10px">
+            ⬇ 下载快照文件</a>
+          <div style="font-size:12px;color:#8b949e;margin-top:6px">下载后可在 CLI 用 <code>ai -resume snapshot.txt "继续"</code>，或点"🔄 恢复上下文"贴入继续。</div>
+          <div style="font-size:11px;color:#8b949e;margin-top:4px">tokens: ${r.usage.input_tokens + r.usage.output_tokens}</div>`;
+        chat.appendChild(d);
+        chat.scrollTop = chat.scrollHeight;
+      } catch(err) {
+        thinkDiv.remove();
+        appendMsg('ai', '❌ 打包失败: ' + err.message);
+      }
+    };
+
+    // ════════════════════════════════════════════════════════
+    // 功能 3：恢复上下文
+    // ════════════════════════════════════════════════════════
+    document.getElementById('resume-btn').onclick = () => {
+      showModal({
+        title: '🔄 恢复上下文',
+        desc:  '贴入之前下载的上下文快照内容，Claude 会从上次停止的地方继续工作。',
+        placeholder: '贴入快照内容（# AI 上下文快照...）',
+        okText: '恢复并继续',
+        onOk: async (snapshot) => {
+          if (!snapshot.trim()) return;
+          appendMsg('user', '[🔄 恢复上下文快照]');
+          const continueMsg = `# CONTEXT HANDOVER\n${snapshot}\n\n# CONTINUE REQUEST\nPlease continue from where the previous AI left off, following the next steps in the context.`;
+          history = [{ role: 'user', content: continueMsg }];
+
+          const thinkDiv = appendMsg('ai', '🔄 从快照恢复上下文，继续工作...', '', '');
+          thinkDiv.classList.add('thinking');
+          try {
+            const r = await callClaude(history);
+            history.push({ role: 'assistant', content: r.text });
+            thinkDiv.remove();
+            const d = appendMsg('ai', r.text, '', '🔄 已恢复 — 从上次停止点继续');
+            const tag = document.createElement('div');
+            tag.className = 'model-tag';
+            tag.textContent = 'Claude Sonnet 5.5 · tokens: ' + (r.usage.input_tokens + r.usage.output_tokens);
+            d.appendChild(tag);
+          } catch(err) {
+            thinkDiv.remove();
+            appendMsg('ai', '❌ 恢复失败: ' + err.message);
+          }
+        }
+      });
+    };
+
+    // ── 清空对话 ──────────────────────────────────────────────
+    document.getElementById('clear-btn').onclick = () => {
+      if (confirm('清空所有对话记录？')) { history = []; chat.innerHTML = ''; }
+    };
+
+    // ── 通用 Modal ────────────────────────────────────────────
+    function showModal({ title, desc, placeholder, okText, onOk }) {
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      overlay.innerHTML = `
+        <div class="modal">
+          <h3>${title}</h3>
+          <p>${desc}</p>
+          <textarea placeholder="${placeholder}"></textarea>
+          <div class="modal-btns">
+            <button class="btn-cancel">取消</button>
+            <button class="btn-ok">${okText}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(overlay);
+      const ta = overlay.querySelector('textarea');
+      ta.focus();
+      overlay.querySelector('.btn-cancel').onclick = () => overlay.remove();
+      overlay.querySelector('.btn-ok').onclick = () => { overlay.remove(); onOk(ta.value); };
+      overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
     }
   </script>
 </body>
