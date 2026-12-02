@@ -1,0 +1,28 @@
+services:
+  # ============================================================
+  # Open WebUI - 网页 AI 界面 (免费部署在 Render.com)
+  # ============================================================
+  - type: web
+    name: simon-ai-assistant
+    runtime: docker
+    dockerfilePath: ./Dockerfile.webui
+    plan: free
+    envVars:
+      - key: OPENAI_API_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: OPENAI_API_KEY
+        sync: false   # 在 Render 网页上填入你的 Groq API Key
+      - key: WEBUI_SECRET_KEY
+        generateValue: true
+      - key: ENABLE_SIGNUP
+        value: "true"
+      - key: DEFAULT_USER_ROLE
+        value: admin
+      - key: WEBUI_NAME
+        value: "Simon's AI Assistant"
+      - key: ENABLE_COMMUNITY_SHARING
+        value: "false"
+    disk:
+      name: webui-data
+      mountPath: /app/backend/data
+      sizeGB: 1

@@ -1,0 +1,12 @@
+﻿FROM ghcr.io/open-webui/open-webui:main
+
+ENV HOST=0.0.0.0
+ENV PORT=7860
+ENV WEBUI_NAME="Simon's AI Assistant"
+ENV ENABLE_SIGNUP=true
+ENV DEFAULT_USER_ROLE=admin
+ENV ENABLE_COMMUNITY_SHARING=false
+
+EXPOSE 7860
+
+CMD ["bash", "start.sh"]

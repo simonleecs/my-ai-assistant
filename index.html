@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simon's AI Assistant</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0d1117; color: #e6edf3; height: 100vh; display: flex; flex-direction: column; }
+    header { background: #161b22; padding: 16px 24px; border-bottom: 1px solid #30363d; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 18px; font-weight: 600; }
+    header span { background: #238636; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    header .model-badge { background: #1f3a5c; color: #58a6ff; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    #setup-screen { flex: 1; display: flex; align-items: center; justify-content: center; }
+    #setup-box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 32px; max-width: 480px; width: 90%; }
+    #setup-box h2 { margin-bottom: 8px; font-size: 20px; }
+    #setup-box p  { color: #8b949e; margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
+    #setup-box a  { color: #58a6ff; }
+    #api-key-input { width: 100%; background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 14px; border-radius: 8px; font-size: 14px; outline: none; margin-bottom: 12px; }
+    #api-key-input:focus { border-color: #1f6feb; }
+    #start-btn { width: 100%; background: #238636; color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 15px; font-weight: 600; }
+    #start-btn:hover { background: #2ea043; }
+    #chat-screen { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+    #chat { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+    .msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; line-height: 1.6; word-break: break-word; }
+    .user { background: #1f6feb; align-self: flex-end; border-radius: 12px 12px 4px 12px; white-space: pre-wrap; }
+    .ai   { background: #161b22; border: 1px solid #30363d; align-self: flex-start; border-radius: 12px 12px 12px 4px; }
+    .ai code { background: #0d1117; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; }
+    .ai pre  { background: #0d1117; padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+    .ai pre code { padding: 0; background: none; }
+    .thinking { opacity: 0.6; font-style: italic; }
+    #bottom { background: #161b22; border-top: 1px solid #30363d; padding: 16px 24px; }
+    #file-info { font-size: 12px; color: #8b949e; margin-bottom: 8px; display: none; }
+    #input-row { display: flex; gap: 8px; }
+    #file-btn { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    #file-btn:hover { background: #30363d; }
+    #msg-input { flex: 1; background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 14px; border-radius: 8px; font-size: 14px; outline: none; resize: none; min-height: 44px; max-height: 120px; }
+    #msg-input:focus { border-color: #1f6feb; }
+    #send-btn { background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; }
+    #send-btn:hover { background: #2ea043; }
+    #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #file-input { display: none; }
+    .model-tag { font-size: 11px; color: #8b949e; margin-top: 6px; }
+    #key-status { font-size: 12px; color: #8b949e; margin-top: 8px; cursor: pointer; text-align: center; }
+    #key-status:hover { color: #58a6ff; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>&#x1F916;</div>
+    <h1>Simon's AI Assistant</h1>
+    <span>Cloud Expert</span>
+    <span class="model-badge">Claude Sonnet 5.5</span>
+    <small style="color:#8b949e; margin-left:auto; font-size:12px">AWS &middot; Azure &middot; Terraform &middot; Python</small>
+  </header>
+
+  <!-- Setup Screen -->
+  <div id="setup-screen">
+    <div id="setup-box">
+      <h2>&#x1F511; Enter your Claude API Key</h2>
+      <p>Your key is saved only in this browser — never sent anywhere except directly to Anthropic.<br><br>
+      Get your API key at: <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a></p>
+      <input type="password" id="api-key-input" placeholder="sk-ant-xxxxxxxxxxxxxxxx">
+      <button id="start-btn">Start Chatting &rarr;</button>
+    </div>
+  </div>
+
+  <!-- Chat Screen -->
+  <div id="chat-screen">
+    <div id="chat">
+      <div class="msg ai">
+        <strong>Hello! I'm Simon's AI Assistant, powered by Claude Sonnet 5.5.</strong><br><br>
+        I can help you with:<br>
+        &bull; AWS &amp; Azure troubleshooting (multi-account, cross-region)<br>
+        &bull; Root cause analysis of errors<br>
+        &bull; Terraform &amp; Python code writing<br>
+        &bull; Architecture design &amp; diagrams<br>
+        &bull; Upload CSV, Excel, TXT, log, code files for analysis<br><br>
+        How can I help you today?
+        <div class="model-tag">Claude Sonnet 5.5 by Anthropic</div>
+      </div>
+    </div>
+    <div id="bottom">
+      <div id="file-info"></div>
+      <div id="input-row">
+        <button id="file-btn" title="Upload file">&#x1F4CE;</button>
+        <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.txt,.log,.py,.tf,.json,.yaml,.yml,.md,.js,.ts,.sh,.ps1,.docx">
+        <textarea id="msg-input" placeholder="Ask anything about AWS, Azure, Terraform, Python..." rows="1"></textarea>
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+  </div>
+  <div id="key-status"></div>
+
+  <script>
+    const API_URL = 'https://api.anthropic.com/v1/messages';
+    const MODEL   = 'claude-sonnet-5-5';
+    const SYSTEM  = `You are Simon's personal AI assistant and expert cloud architect specializing in AWS and Azure.
+You help with: Terraform (AWS + Azure modules), Python scripts (boto3, azure-sdk), multi-account management, cross-region architecture, troubleshooting errors, root cause analysis, security, cost optimization, and architecture design.
+When given file contents (CSV, Excel, logs, code), analyze them thoroughly.
+Always give complete working code with comments. When analyzing errors, explain root cause first then provide the fix.
+Format code blocks with proper markdown. Reply in the same language the user uses (Chinese or English).`;
+
+    let API_KEY = '';
+    let history = [];
+    let fileContent = '';
+    let fileName = '';
+
+    const setupScreen = document.getElementById('setup-screen');
+    const chatScreen  = document.getElementById('chat-screen');
+    const apiKeyInput = document.getElementById('api-key-input');
+    const startBtn    = document.getElementById('start-btn');
+    const chat        = document.getElementById('chat');
+    const input       = document.getElementById('msg-input');
+    const sendBtn     = document.getElementById('send-btn');
+    const fileBtn     = document.getElementById('file-btn');
+    const fileInp     = document.getElementById('file-input');
+    const fileInfo    = document.getElementById('file-info');
+    const keyStatus   = document.getElementById('key-status');
+
+    const savedKey = localStorage.getItem('claude_api_key');
+    if (savedKey) { API_KEY = savedKey; showChat(); }
+
+    startBtn.onclick = () => {
+      const key = apiKeyInput.value.trim();
+      if (!key.startsWith('sk-ant-')) {
+        alert('Please enter a valid Claude API key (starts with sk-ant-)');
+        return;
+      }
+      API_KEY = key;
+      localStorage.setItem('claude_api_key', key);
+      showChat();
+    };
+
+    apiKeyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startBtn.click(); });
+
+    function showChat() {
+      setupScreen.style.display = 'none';
+      chatScreen.style.display = 'flex';
+      keyStatus.textContent = 'Claude API Key saved. Click to change.';
+      keyStatus.onclick = () => { localStorage.removeItem('claude_api_key'); location.reload(); };
+      input.focus();
+    }
+
+    fileBtn.onclick = () => fileInp.click();
+    fileInp.onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      fileName = file.name;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        fileContent = ev.target.result;
+        fileInfo.style.display = 'block';
+        fileInfo.textContent = 'Attached: ' + fileName + ' (' + Math.round(file.size/1024) + ' KB)';
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+    sendBtn.onclick = sendMessage;
+
+    function appendMsg(role, text) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      if (role === 'ai') {
+        let html = text
+          .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+          .replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/^#{1,3} (.+)$/gm, '<strong>$1</strong>')
+          .replace(/\n/g, '<br>');
+        div.innerHTML = html;
+      } else {
+        div.textContent = text;
+      }
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    async function sendMessage() {
+      const text = input.value.trim();
+      if (!text && !fileContent) return;
+
+      let userMsg = text;
+      if (fileContent) {
+        userMsg += '\n\nAttached file [' + fileName + ']:\n```\n' + fileContent.substring(0, 50000) + '\n```';
+        fileContent = '';
+        fileName = '';
+        fileInfo.style.display = 'none';
+        fileInp.value = '';
+      }
+
+      appendMsg('user', text || '[Uploaded: ' + fileName + ']');
+      input.value = '';
+      input.style.height = 'auto';
+      sendBtn.disabled = true;
+      history.push({ role: 'user', content: userMsg });
+
+      const thinkDiv = appendMsg('ai', 'Claude is thinking...');
+      thinkDiv.classList.add('thinking');
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: {
+            'x-api-key':         API_KEY,
+            'anthropic-version': '2023-06-01',
+            'content-type':      'application/json',
+            'anthropic-dangerous-disable-cors-restrictions': 'true'
+          },
+          body: JSON.stringify({
+            model:      MODEL,
+            max_tokens: 8000,
+            system:     SYSTEM,
+            messages:   history
+          })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error.message);
+        const reply = data.content[0].text;
+        history.push({ role: 'assistant', content: reply });
+        thinkDiv.remove();
+        const aiDiv = appendMsg('ai', reply);
+        const tag = document.createElement('div');
+        tag.className = 'model-tag';
+        tag.textContent = 'Claude Sonnet 5.5 · tokens: ' + (data.usage.input_tokens + data.usage.output_tokens);
+        aiDiv.appendChild(tag);
+      } catch(err) {
+        thinkDiv.remove();
+        appendMsg('ai', 'Error: ' + err.message);
+      }
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  </script>
+</body>
+</html>

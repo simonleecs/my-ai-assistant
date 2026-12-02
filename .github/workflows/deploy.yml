@@ -1,0 +1,71 @@
+name: Deploy AI Assistant
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: '部署目标 (local/azure/aws)'
+        required: true
+        default: 'local'
+
+jobs:
+  validate:
+    name: 验证配置文件
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 验证 Docker Compose 配置
+        run: docker compose config
+
+      - name: 验证 LiteLLM 配置格式
+        run: python3 -c "import yaml; yaml.safe_load(open('config/litellm_config.yaml'))" 
+        
+      - name: ✅ 验证通过
+        run: echo "所有配置文件格式正确"
+
+  deploy-azure-vm:
+    name: 部署到 Azure VM
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.event.inputs.deploy_target == 'azure'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 部署到 Azure VM
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          echo "$SSH_PRIVATE_KEY" > /tmp/key && chmod 600 /tmp/key
+          rsync -avz -e "ssh -i /tmp/key -o StrictHostKeyChecking=no" \
+            --exclude='.git' --exclude='.env' \
+            ./ "$AZURE_VM_USER@$AZURE_VM_HOST:/opt/ai-assistant/"
+          ssh -i /tmp/key "$AZURE_VM_USER@$AZURE_VM_HOST" \
+            "cd /opt/ai-assistant && docker compose pull && docker compose up -d"
+          echo "✅ 部署到 Azure VM 完成"
+
+  deploy-aws-ec2:
+    name: 部署到 AWS EC2
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.event.inputs.deploy_target == 'aws'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 部署到 AWS EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          echo "$EC2_SSH_KEY" > /tmp/ec2key && chmod 600 /tmp/ec2key
+          rsync -avz -e "ssh -i /tmp/ec2key -o StrictHostKeyChecking=no" \
+            --exclude='.git' --exclude='.env' \
+            ./ "$EC2_USER@$EC2_HOST:/opt/ai-assistant/"
+          ssh -i /tmp/ec2key "$EC2_USER@$EC2_HOST" \
+            "cd /opt/ai-assistant && docker compose pull && docker compose up -d"
+          echo "✅ 部署到 AWS EC2 完成"

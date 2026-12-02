@@ -1,0 +1,28 @@
+version: '3.8'
+
+# ============================================================
+# Simon's AI Assistant - 轻量版 (适合低内存机器)
+# 直接连接 Groq / Gemini 免费 API，不需要中间层
+# ============================================================
+
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: simon-ai
+    restart: always
+    ports:
+      - "3000:8080"
+    environment:
+      # 主要用 Groq (免费，速度极快)
+      - OPENAI_API_BASE_URL=https://api.groq.com/openai/v1
+      - OPENAI_API_KEY=${GROQ_API_KEY}
+      - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-simon-secret-2024}
+      - ENABLE_SIGNUP=true
+      - DEFAULT_USER_ROLE=admin
+      - WEBUI_NAME=Simon's AI Assistant
+      - ENABLE_COMMUNITY_SHARING=false
+    volumes:
+      - simon-ai-data:/app/backend/data
+
+volumes:
+  simon-ai-data:

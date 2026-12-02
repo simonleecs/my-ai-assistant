@@ -1,0 +1,103 @@
+model_list:
+  # ============================================================
+  # 免费模型 (按优先顺序排列，额度用完自动切换下一个)
+  # ============================================================
+
+  # 1. Groq - 完全免费，速度最快，Llama 3.3 70B 质量极高
+  - model_name: "best-available"
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      max_tokens: 32000
+    model_info:
+      max_input_tokens: 128000
+
+  # 2. Google Gemini 1.5 Pro - 免费额度大，支持长文档
+  - model_name: "best-available"
+    litellm_params:
+      model: gemini/gemini-1.5-pro-latest
+      api_key: os.environ/GEMINI_API_KEY
+      max_tokens: 8192
+    model_info:
+      max_input_tokens: 1000000
+
+  # 3. Google Gemini 2.0 Flash - 免费，速度快
+  - model_name: "best-available"
+    litellm_params:
+      model: gemini/gemini-2.0-flash-exp
+      api_key: os.environ/GEMINI_API_KEY
+      max_tokens: 8192
+
+  # 4. OpenRouter - 聚合多个免费模型
+  - model_name: "best-available"
+    litellm_params:
+      model: openrouter/meta-llama/llama-3.3-70b-instruct:free
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: "best-available"
+    litellm_params:
+      model: openrouter/google/gemini-2.0-flash-exp:free
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  # 5. Groq - 备用模型
+  - model_name: "best-available"
+    litellm_params:
+      model: groq/llama-3.1-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+
+  # ============================================================
+  # 付费模型 (可选，注释掉不影响使用)
+  # ============================================================
+
+  # Claude 3.5 Sonnet (最强)
+  - model_name: "claude-sonnet"
+    litellm_params:
+      model: anthropic/claude-3-5-sonnet-20241022
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  # Azure OpenAI
+  - model_name: "azure-gpt4"
+    litellm_params:
+      model: azure/gpt-4o
+      api_key: os.environ/AZURE_API_KEY
+      api_base: os.environ/AZURE_API_BASE
+
+  # AWS Bedrock Claude
+  - model_name: "aws-claude"
+    litellm_params:
+      model: bedrock/anthropic.claude-3-5-sonnet-20241022-v2:0
+      aws_access_key_id: os.environ/AWS_ACCESS_KEY_ID
+      aws_secret_access_key: os.environ/AWS_SECRET_ACCESS_KEY
+      aws_region_name: os.environ/AWS_REGION_NAME
+
+# ============================================================
+# 路由策略：额度用完自动切换下一个
+# ============================================================
+router_settings:
+  routing_strategy: "usage-based-routing-v2"
+  model_group_alias:
+    "gpt-4": "best-available"
+    "gpt-4o": "best-available"
+    "claude-3": "best-available"
+
+# ============================================================
+# 全局设置
+# ============================================================
+litellm_settings:
+  drop_params: true
+  set_verbose: false
+  fallbacks:
+    - best-available:
+        - claude-sonnet
+        - azure-gpt4
+        - aws-claude
+  num_retries: 3
+  request_timeout: 120
+  telemetry: false
+
+# ============================================================
+# 通用系统提示 - 专注于云端和代码问题
+# ============================================================
+general_settings:
+  master_key: sk-master-key-change-me
+  database_url: "postgresql://litellm:litellm_pass@postgres:5432/litellm"
