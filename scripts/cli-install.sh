@@ -37,7 +37,7 @@ cat > "$INSTALL_DIR/ai" << 'SCRIPT'
 # ============================================================
 
 API_URL="https://api.anthropic.com/v1/messages"
-MODEL="claude-sonnet-5-5"
+MODEL="${AI_MODEL:-claude-sonnet-5-5}"   # 省钱:export AI_MODEL=claude-haiku-5-5
 API_KEY="${CLAUDE_API_KEY:-}"
 
 RED='\033[0;31m'; YELLOW='\033[1;33m'; GREEN='\033[0;32m'
@@ -55,7 +55,7 @@ if [ -z "$API_KEY" ]; then
 fi
 command -v curl &>/dev/null || { echo -e "${RED}❌ 需要 curl${NC}"; exit 1; }
 
-SYSTEM_PROMPT="You are Simon's personal AI assistant and expert cloud architect specializing in AWS and Azure. Specialties: EC2/EKS/S3/Lambda/CloudFormation, AKS/VM/Blob/ARM/Bicep, Terraform, Python (boto3/azure-sdk), multi-account cross-region, root cause analysis, architecture diagrams. Rules: explain root cause first, give complete working code with comments, never truncate. Reply in user's language."
+SYSTEM_PROMPT="You are Simon's personal AI assistant for AWS/Azure/Terraform/Python questions. Rules: be concise and direct; only write code or Terraform when explicitly asked; explain root cause first then the fix; reply in the user's language."
 
 # ── 调用 Claude 函数 ──────────────────────────────────────────
 call_claude() {
@@ -67,11 +67,11 @@ call_claude() {
         BODY=$(python3 -c "
 import json, sys
 msg, sys_p = sys.argv[1], sys.argv[2]
-print(json.dumps({'model':'$MODEL','max_tokens':8000,'system':sys_p,'messages':[{'role':'user','content':msg}]}))
+print(json.dumps({'model':'$MODEL','max_tokens':4000,'system':sys_p,'messages':[{'role':'user','content':msg}]}))
 " "$MESSAGE" "$SYS" 2>/dev/null)
     fi
     if [ -z "$BODY" ]; then
-        BODY="{\"model\":\"$MODEL\",\"max_tokens\":8000,\"system\":\"$SYS\",\"messages\":[{\"role\":\"user\",\"content\":\"$(echo "$MESSAGE" | sed 's/"/\\"/g' | tr -d '\n')\"}]}"
+        BODY="{\"model\":\"$MODEL\",\"max_tokens\":4000,\"system\":\"$SYS\",\"messages\":[{\"role\":\"user\",\"content\":\"$(echo "$MESSAGE" | sed 's/"/\\"/g' | tr -d '\n')\"}]}"
     fi
 
     curl -s -X POST "$API_URL" \
