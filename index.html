@@ -55,6 +55,8 @@
     #send-btn { background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; }
     #send-btn:hover { background: #2ea043; }
     #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #model-select { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 10px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+    #model-select:focus { outline: none; border-color: #1f6feb; }
     #file-input { display: none; }
     .model-tag { font-size: 11px; color: #8b949e; margin-top: 6px; }
     #key-status { font-size: 12px; color: #8b949e; margin-top: 8px; cursor: pointer; text-align: center; }
@@ -123,6 +125,10 @@
       <div id="input-row">
         <button id="file-btn" title="Upload file">&#x1F4CE;</button>
         <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.txt,.log,.py,.tf,.json,.yaml,.yml,.md,.js,.ts,.sh,.ps1,.docx">
+        <select id="model-select" title="选择模型">
+          <option value="claude-sonnet-5-5">Sonnet 5.5</option>
+          <option value="claude-haiku-5-5">Haiku 5.5 💰</option>
+        </select>
         <textarea id="msg-input" placeholder="Ask anything about AWS, Azure, Terraform, Python..." rows="1"></textarea>
         <button id="send-btn">Send</button>
       </div>
@@ -132,7 +138,8 @@
 
   <script>
     const API_URL = 'https://odd-cake-5c33.simonleecs.workers.dev/';
-    const MODEL   = 'claude-sonnet-5-5';
+    let MODEL   = 'claude-sonnet-5-5';
+    document.getElementById('model-select').onchange = e => { MODEL = e.target.value; };
     const SYSTEM  = `You are Simon's personal AI assistant for AWS/Azure/Terraform/Python questions.
 Rules:
 - Be concise. Answer the question directly; keep responses short unless the user asks for detail.
@@ -297,7 +304,7 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
         const aiDiv = appendMsg('ai', r.text);
         const tag = document.createElement('div');
         tag.className = 'model-tag';
-        tag.textContent = 'Claude Sonnet 5.5 · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
+        tag.textContent = (MODEL.includes('haiku') ? 'Claude Haiku 5.5' : 'Claude Sonnet 5.5') + ' · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
         aiDiv.appendChild(tag);
       } catch(err) {
         thinkDiv.remove();
@@ -462,7 +469,7 @@ ${r.text}`;
             const d = appendMsg('ai', r.text, '', '🔄 已恢复 — 从上次停止点继续');
             const tag = document.createElement('div');
             tag.className = 'model-tag';
-            tag.textContent = 'Claude Sonnet 5.5 · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
+            tag.textContent = (MODEL.includes('haiku') ? 'Claude Haiku 5.5' : 'Claude Sonnet 5.5') + ' · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
             d.appendChild(tag);
           } catch(err) {
             thinkDiv.remove();
