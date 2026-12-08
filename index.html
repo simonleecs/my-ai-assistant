@@ -133,11 +133,13 @@
   <script>
     const API_URL = 'https://odd-cake-5c33.simonleecs.workers.dev/';
     const MODEL   = 'claude-sonnet-5-5';
-    const SYSTEM  = `You are Simon's personal AI assistant and expert cloud architect specializing in AWS and Azure.
-You help with: Terraform (AWS + Azure modules), Python scripts (boto3, azure-sdk), multi-account management, cross-region architecture, troubleshooting errors, root cause analysis, security, cost optimization, and architecture design.
-When given file contents (CSV, Excel, logs, code), analyze them thoroughly.
-Always give complete working code with comments. When analyzing errors, explain root cause first then provide the fix.
-Format code blocks with proper markdown. Reply in the same language the user uses (Chinese or English).`;
+    const SYSTEM  = `You are Simon's personal AI assistant for AWS/Azure/Terraform/Python questions.
+Rules:
+- Be concise. Answer the question directly; keep responses short unless the user asks for detail.
+- Only write code or Terraform when the user explicitly asks for it. Never produce unsolicited code blocks.
+- When analyzing errors, explain the root cause first, then the fix.
+- When given files, analyze thoroughly but summarize findings; don't dump full rewrites.
+- Reply in the same language the user uses (Chinese or English).`;
 
     const SYSTEM_REVIEWER = `You are a strict security and reliability auditor reviewing another AI's work.
 Find anything it missed: security risks, edge cases, bugs, improvements, missing error handling.
@@ -238,18 +240,29 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
     }
 
     // ── 调用 Claude API ───────────────────────────────────────
+    // 只带最近 12 条消息，旧消息里的文件内容替换成占位符，避免每轮重复付大额输入 token
+    function trimHistory(msgs) {
+      const trimmed = msgs.slice(-12);
+      return trimmed.map((m, i) => {
+        // 最后一条消息(当前轮)的文件内容必须保留,更早的替换成占位符
+        if (i === trimmed.length - 1) return { role: m.role, content: m.content };
+        const c = m.content.replace(/Attached file \[([^\]]+)\]:\n```[\s\S]*?\n```/g, '[file attached: $1 — content omitted]');
+        return { role: m.role, content: c };
+      });
+    }
+
     async function callClaude(messages, systemOverride = '') {
       const sys = systemOverride || SYSTEM;
-      const res = await fetch(API_URL, {
+      const r = await fetch(API_URL, {
         method: 'POST',
         headers: {
           'x-api-key': API_KEY,
           'anthropic-version': '2023-06-01',
           'content-type': 'application/json'
         },
-        body: JSON.stringify({ model: MODEL, max_tokens: 8000, system: sys, messages })
+        body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: sys, messages: trimHistory(messages) })
       });
-      const data = await res.json();
+      const data = await r.json();
       if (data.error) throw new Error(data.error.message);
       return {
         text: (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n'),
@@ -284,7 +297,7 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
         const aiDiv = appendMsg('ai', r.text);
         const tag = document.createElement('div');
         tag.className = 'model-tag';
-        tag.textContent = 'Claude Sonnet 5.5 · tokens: ' + (r.usage.input_tokens + r.usage.output_tokens);
+        tag.textContent = 'Claude Sonnet 5.5 · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
         aiDiv.appendChild(tag);
       } catch(err) {
         thinkDiv.remove();
@@ -449,7 +462,7 @@ ${r.text}`;
             const d = appendMsg('ai', r.text, '', '🔄 已恢复 — 从上次停止点继续');
             const tag = document.createElement('div');
             tag.className = 'model-tag';
-            tag.textContent = 'Claude Sonnet 5.5 · tokens: ' + (r.usage.input_tokens + r.usage.output_tokens);
+            tag.textContent = 'Claude Sonnet 5.5 · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
             d.appendChild(tag);
           } catch(err) {
             thinkDiv.remove();
