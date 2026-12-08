@@ -188,6 +188,7 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
       toolbar.style.display = 'flex';
       keyStatus.textContent = 'Claude API Key saved. Click to change.';
       keyStatus.onclick = () => { localStorage.removeItem('claude_api_key'); location.reload(); };
+      restoreState();
       input.focus();
     }
 
@@ -315,6 +316,7 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
       try {
         const r = await callClaude(history);
         history.push({ role: 'assistant', content: r.text });
+        saveState();
         thinkDiv.remove();
         const aiDiv = appendMsg('ai', r.text);
         const tag = document.createElement('div');
@@ -483,6 +485,7 @@ ${r.text}`;
           try {
             const r = await callClaude(history);
             history.push({ role: 'assistant', content: r.text });
+            saveState();
             thinkDiv.remove();
             const d = appendMsg('ai', r.text, '', '🔄 已恢复 — 从上次停止点继续');
             const tag = document.createElement('div');
@@ -500,9 +503,41 @@ ${r.text}`;
       });
     };
 
+    // ── 对话自动保存 / 恢复(localStorage,同浏览器下次打开自动继续) ──
+    function saveState() {
+      try {
+        localStorage.setItem('ai_chat_history', JSON.stringify(history.slice(-40)));
+        localStorage.setItem('ai_chat_model', MODEL);
+      } catch(e) { /* 存储满等异常,忽略 */ }
+    }
+
+    function restoreState() {
+      try {
+        const savedModel = localStorage.getItem('ai_chat_model');
+        if (savedModel) {
+          MODEL = savedModel;
+          document.getElementById('model-select').value = savedModel;
+        }
+        const saved = JSON.parse(localStorage.getItem('ai_chat_history') || '[]');
+        if (!Array.isArray(saved) || !saved.length) return false;
+        history = saved;
+        for (const m of history) appendMsg(m.role === 'user' ? 'user' : 'ai', m.content);
+        const note = document.createElement('div');
+        note.className = 'msg-label';
+        note.style.cssText = 'text-align:center;color:#e3b341;font-size:12px;margin:6px 0';
+        note.textContent = '↩ 已恢复上次对话(' + history.length + ' 条),关闭前会自动保存';
+        chat.appendChild(note);
+        return true;
+      } catch(e) { return false; }
+    }
+
     // ── 清空对话 ──────────────────────────────────────────────
     document.getElementById('clear-btn').onclick = () => {
-      if (confirm('清空所有对话记录？')) { history = []; chat.innerHTML = ''; }
+      if (confirm('清空所有对话记录？')) {
+        history = [];
+        chat.innerHTML = '';
+        localStorage.removeItem('ai_chat_history');
+      }
     };
 
     // ── 通用 Modal ────────────────────────────────────────────
