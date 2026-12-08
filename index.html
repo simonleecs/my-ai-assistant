@@ -258,6 +258,16 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
       });
     }
 
+    // 给对话前缀打缓存标记:倒数第二条消息设为缓存断点,
+    // 这样下一轮请求时前面的历史(含大文件)命中缓存,输入只收 1/10 价格,有效期 5 分钟
+    function withCaching(msgs) {
+      if (msgs.length < 4) return msgs;
+      const out = msgs.map(m => ({ role: m.role, content: m.content }));
+      const last = out[out.length - 2];
+      last.content = [{ type: 'text', text: last.content, cache_control: { type: 'ephemeral' } }];
+      return out;
+    }
+
     async function callClaude(messages, systemOverride = '') {
       const sys = systemOverride || SYSTEM;
       const r = await fetch(API_URL, {
@@ -267,7 +277,12 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
           'anthropic-version': '2023-06-01',
           'content-type': 'application/json'
         },
-        body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: sys, messages: trimHistory(messages) })
+        body: JSON.stringify({
+          model: MODEL,
+          max_tokens: 4000,
+          system: [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }],
+          messages: withCaching(trimHistory(messages))
+        })
       });
       const data = await r.json();
       if (data.error) throw new Error(data.error.message);
@@ -304,7 +319,10 @@ Be direct, specific, and critical. Reply in the same language as the input.`;
         const aiDiv = appendMsg('ai', r.text);
         const tag = document.createElement('div');
         tag.className = 'model-tag';
-        tag.textContent = (MODEL.includes('haiku') ? 'Claude Haiku 5.5' : 'Claude Sonnet 5.5') + ' · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
+        tag.textContent = (MODEL.includes('haiku') ? 'Claude Haiku 5.5' : 'Claude Sonnet 5.5')
+          + ' · in: ' + r.usage.input_tokens
+          + ' / out: ' + r.usage.output_tokens
+          + (r.usage.cache_read_input_tokens ? ' / cached: ' + r.usage.cache_read_input_tokens + ' ✓' : '');
         aiDiv.appendChild(tag);
       } catch(err) {
         thinkDiv.remove();
@@ -469,7 +487,10 @@ ${r.text}`;
             const d = appendMsg('ai', r.text, '', '🔄 已恢复 — 从上次停止点继续');
             const tag = document.createElement('div');
             tag.className = 'model-tag';
-            tag.textContent = (MODEL.includes('haiku') ? 'Claude Haiku 5.5' : 'Claude Sonnet 5.5') + ' · in: ' + r.usage.input_tokens + ' / out: ' + r.usage.output_tokens;
+            tag.textContent = (MODEL.includes('haiku') ? 'Claude Haiku 5.5' : 'Claude Sonnet 5.5')
+              + ' · in: ' + r.usage.input_tokens
+              + ' / out: ' + r.usage.output_tokens
+              + (r.usage.cache_read_input_tokens ? ' / cached: ' + r.usage.cache_read_input_tokens + ' ✓' : '');
             d.appendChild(tag);
           } catch(err) {
             thinkDiv.remove();
